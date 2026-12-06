@@ -1,0 +1,49 @@
+{
+  "name": "paymos/statamic-paymos",
+  "description": "Official Paymos non-custodial stablecoin payment addon for Statamic (USDT, USDC, USD1, DAI, and gold-backed XAUT across 13 networks).",
+  "keywords": [
+    "statamic",
+    "statamic-addon",
+    "laravel",
+    "paymos",
+    "stablecoins",
+    "usdt",
+    "usdc",
+    "crypto",
+    "payments"
+  ],
+  "homepage": "https://paymos.io",
+  "license": "MIT",
+  "authors": [
+    {
+      "name": "Paymos Labs",
+      "email": "support@paymos.io",
+      "homepage": "https://paymos.io"
+    }
+  ],
+  "require": {
+    "php": ">=8.2",
+    "paymos/php-sdk": "^1.13"
+  },
+  "autoload": {
+    "psr-4": {
+      "Paymos\\StatamicPaymos\\": "src"
+    }
+  },
+  "extra": {
+    "statamic": {
+      "name": "Paymos Stablecoin Payments",
+      "description": "Accept non-custodial USDT, USDC, USD1, DAI, and gold-backed XAUT across 13 blockchain networks via Paymos."
+    },
+    "laravel": {
+      "providers": [
+        "Paymos\\StatamicPaymos\\ServiceProvider"
+      ]
+    }
+  },
+  "support": {
+    "issues": "https://github.com/Paymos-labs/statamic-paymos/issues",
+    "source": "https://github.com/Paymos-labs/statamic-paymos",
+    "docs": "https://paymos.io/docs/overview"
+  }
+}
