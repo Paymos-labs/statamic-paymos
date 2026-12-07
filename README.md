@@ -1,8 +1,8 @@
-# Paymos Stablecoin Payments for Statamic
+# Paymos Crypto Payments for Statamic
 
-Official [Paymos](https://paymos.io) non-custodial stablecoin payment addon for **Statamic** (Laravel).
+Official [Paymos](https://paymos.io) crypto payment gateway addon for **Statamic** (Laravel).
 
-Accept **USDT, USDC, USD1, DAI, and gold-backed XAUT** across **13 blockchain networks** (TRON, Ethereum, Polygon, Arbitrum, Optimism, Base, BNB Smart Chain, Avalanche, Solana, TON, NEAR, Sui, Plasma) with 0% chargeback risk and HMAC-SHA256 verified webhooks.
+Accept 4 stablecoins (**USDT, USDC, USD1, DAI**) and **gold-backed XAUT** across **13 mainnet networks** for deposits (11 networks for withdrawals; NEAR and Sui are deposit-only) into a unified merchant balance per asset, with no forced conversion, no rolling reserves, and HMAC-SHA256 signed requests and webhooks.
 
 - Website: [paymos.io](https://paymos.io)
 - Documentation: [paymos.io/docs/overview](https://paymos.io/docs/overview)
@@ -20,9 +20,9 @@ php artisan vendor:publish --tag=paymos-config
 Add your Paymos credentials to `.env`:
 
 ```env
-PAYMOS_API_KEY=pm_live_...
+PAYMOS_API_KEY=pk_live_...
 PAYMOS_API_SECRET=...
-PAYMOS_PROJECT_ID=...
+PAYMOS_PROJECT_ID=prj_...
 PAYMOS_WEBHOOK_SECRET=whsec_...
 ```
 

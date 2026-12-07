@@ -1,6 +1,6 @@
 {
   "name": "paymos/statamic-paymos",
-  "description": "Official Paymos non-custodial stablecoin payment addon for Statamic (USDT, USDC, USD1, DAI, and gold-backed XAUT across 13 networks).",
+  "description": "Official Paymos crypto payment gateway addon for Statamic — accept USDT, USDC, USD1, DAI, and gold-backed XAUT across 13 mainnet networks.",
   "keywords": [
     "statamic",
     "statamic-addon",
@@ -32,8 +32,8 @@
   },
   "extra": {
     "statamic": {
-      "name": "Paymos Stablecoin Payments",
-      "description": "Accept non-custodial USDT, USDC, USD1, DAI, and gold-backed XAUT across 13 blockchain networks via Paymos."
+      "name": "Paymos Crypto Payments",
+      "description": "Accept stablecoins (USDT, USDC, USD1, DAI) and gold-backed XAUT across 13 mainnet networks via Paymos."
     },
     "laravel": {
       "providers": [
