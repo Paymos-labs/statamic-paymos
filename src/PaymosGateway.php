@@ -17,6 +17,10 @@ final class PaymosGateway
 {
     public const DEFAULT_BASE_URL = 'https://api.paymos.io';
 
+    public const SUPPORTED_ASSETS = [
+        'USDT', 'USDC', 'USD1', 'DAI', 'XAUT',
+    ];
+
     public const SUPPORTED_NETWORKS = [
         'TRC20', 'ERC20', 'BEP20', 'POLYGON', 'ARBITRUM',
         'OPTIMISM', 'BASE', 'TON', 'AVAX', 'SOL', 'NEAR', 'SUI', 'PLASMA',
@@ -50,6 +54,14 @@ final class PaymosGateway
 
         if ($this->apiKey === '' || $this->apiSecret === '' || $this->projectId === '') {
             throw new InvalidArgumentException('PaymosGateway requires non-empty apiKey, apiSecret, and projectId.');
+        }
+
+        $apiKeyIsTest = self::resolveApiKeyIsTest($this->apiKey);
+        $secretIsTest = self::resolveWebhookSecretIsTest($this->webhookSecret);
+        if ($apiKeyIsTest !== null && $secretIsTest !== null && $apiKeyIsTest !== $secretIsTest) {
+            throw new InvalidArgumentException(
+                'PaymosGateway webhookSecret environment prefix conflicts with apiKey environment prefix (environment_mismatch).'
+            );
         }
     }
 
@@ -92,12 +104,14 @@ final class PaymosGateway
             'external_order_id' => $externalOrderId,
         ];
 
-        if (!empty($params['network'])) {
-            $net = strtoupper(trim((string) $params['network']));
+        if (isset($params['network']) && is_string($params['network']) && trim($params['network']) !== '') {
+            $net = strtoupper(trim($params['network']));
             if (!in_array($net, self::SUPPORTED_NETWORKS, true)) {
                 throw new InvalidArgumentException("Unsupported Paymos network: {$net}");
             }
-            $payload['network'] = $net;
+            if (in_array($currency, self::SUPPORTED_ASSETS, true)) {
+                $payload['network'] = $net;
+            }
         }
         if (!empty($params['client_id'])) {
             $payload['client_id'] = trim((string) $params['client_id']);
@@ -125,7 +139,7 @@ final class PaymosGateway
         int $toleranceSeconds = 300,
         ?int $now = null
     ): bool {
-        if ($this->webhookSecret === '' || trim($signatureHeader) === '') {
+        if ($toleranceSeconds < 0 || $this->webhookSecret === '' || trim($signatureHeader) === '') {
             return false;
         }
         $timestamp = null;
@@ -155,6 +169,84 @@ final class PaymosGateway
             }
         }
         return false;
+    }
+
+    public static function resolveApiKeyIsTest(string $apiKey): ?bool
+    {
+        $clean = trim($apiKey);
+        if (str_starts_with($clean, 'pk_live_') || str_starts_with($clean, 'rk_live_')) {
+            return false;
+        }
+        if (str_starts_with($clean, 'pk_test_') || str_starts_with($clean, 'rk_test_')) {
+            return true;
+        }
+
+        return null;
+    }
+
+    public static function resolveWebhookSecretIsTest(string $webhookSecret): ?bool
+    {
+        $clean = trim($webhookSecret);
+        if (str_starts_with($clean, 'whsec_live_')) {
+            return false;
+        }
+        if (str_starts_with($clean, 'whsec_test_')) {
+            return true;
+        }
+
+        return null;
+    }
+
+    /**
+     * Verify webhook signature, decode JSON object payload, and enforce strict boolean
+     * data.is_test environment parity against apiKey and webhookSecret prefixes.
+     *
+     * Throws RuntimeException with code 401 (invalid signature), 400 (invalid JSON payload),
+     * or 403 (environment_mismatch).
+     *
+     * @return array<string, mixed>
+     */
+    public function parseWebhookEvent(
+        string $rawBody,
+        string $signatureHeader,
+        int $toleranceSeconds = 300,
+        ?int $now = null
+    ): array {
+        if (!$this->verifyWebhookSignature($rawBody, $signatureHeader, $toleranceSeconds, $now)) {
+            throw new RuntimeException('Invalid Paymos webhook signature.', 401);
+        }
+
+        $decoded = json_decode($rawBody, true);
+        if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
+            throw new RuntimeException('Invalid Paymos webhook JSON payload.', 400);
+        }
+
+        $apiKeyIsTest = self::resolveApiKeyIsTest($this->apiKey);
+        $secretIsTest = self::resolveWebhookSecretIsTest($this->webhookSecret);
+        if ($apiKeyIsTest !== null && $secretIsTest !== null && $apiKeyIsTest !== $secretIsTest) {
+            throw new RuntimeException(
+                'Paymos webhook environment mismatch (environment_mismatch): webhook secret prefix conflicts with configured API key.',
+                403
+            );
+        }
+
+        $expectedIsTest = $apiKeyIsTest ?? $secretIsTest;
+        if ($expectedIsTest !== null) {
+            $data = $decoded['data'] ?? null;
+            if (
+                !is_array($data)
+                || !array_key_exists('is_test', $data)
+                || !is_bool($data['is_test'])
+                || $data['is_test'] !== $expectedIsTest
+            ) {
+                throw new RuntimeException(
+                    'Paymos webhook environment mismatch (environment_mismatch): payload data.is_test does not match configured environment.',
+                    403
+                );
+            }
+        }
+
+        return $decoded;
     }
 
     public static function stringToSign(
@@ -273,15 +365,15 @@ final class PaymosGateway
             || str_contains($trimmed, '#')
             || str_contains($trimmed, '@')
             || str_contains($trimmed, '\\')
+            || str_contains($trimmed, '%')
         ) {
-            throw new InvalidArgumentException('Paymos baseUrl must not contain userinfo, query, fragment, or backslashes.');
+            throw new InvalidArgumentException('Paymos baseUrl must not contain userinfo, query, fragment, percent-encoding, or backslashes.');
         }
         if (!str_starts_with(strtolower($trimmed), 'https://')) {
             throw new InvalidArgumentException('Paymos baseUrl must use the https:// scheme.');
         }
 
-        $normalized = rtrim($trimmed, '/');
-        $parsed = parse_url($normalized);
+        $parsed = parse_url($trimmed);
         if (!is_array($parsed)) {
             throw new InvalidArgumentException('Paymos baseUrl is malformed.');
         }
@@ -295,6 +387,10 @@ final class PaymosGateway
             || isset($parsed['fragment'])
         ) {
             throw new InvalidArgumentException('Paymos baseUrl must not contain userinfo, query, or fragment.');
+        }
+        $rawPath = (string) ($parsed['path'] ?? '');
+        if ($rawPath !== '' && $rawPath !== '/') {
+            throw new InvalidArgumentException('Paymos baseUrl must not contain a path prefix or redundant trailing slashes.');
         }
         $host = (string) ($parsed['host'] ?? '');
         if ($host === '') {
@@ -313,8 +409,14 @@ final class PaymosGateway
         }
 
         $lowerHost = strtolower(rtrim($ipCandidate, '.'));
-        if ($lowerHost === '' || $lowerHost === 'localhost' || str_ends_with($lowerHost, '.localhost')) {
-            throw new InvalidArgumentException('Paymos baseUrl must not target localhost.');
+        if (
+            $lowerHost === ''
+            || $lowerHost === 'localhost'
+            || str_ends_with($lowerHost, '.localhost')
+            || str_ends_with($lowerHost, '.local')
+            || str_ends_with($lowerHost, '.internal')
+        ) {
+            throw new InvalidArgumentException('Paymos baseUrl must not target localhost or internal hosts.');
         }
 
         if (filter_var($ipCandidate, FILTER_VALIDATE_IP) !== false) {
@@ -333,6 +435,6 @@ final class PaymosGateway
             throw new InvalidArgumentException('Paymos baseUrl must not use non-canonical numeric IP literals.');
         }
 
-        return $normalized;
+        return $rawPath === '/' ? substr($trimmed, 0, -1) : $trimmed;
     }
 }
